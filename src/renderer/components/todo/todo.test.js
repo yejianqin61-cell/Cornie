@@ -131,6 +131,14 @@ describe('TodoForm category select', () => {
     expect(wrapper.emitted('create')[0]).toEqual(['看书', { id: 'cat_read', name: '读书' }])
   })
 
+  it('emits the reminder time when one is chosen', async () => {
+    const wrapper = mount(TodoForm, { props: { categories } })
+    await wrapper.get('[data-testid="todo-due-input"]').setValue('2026-09-16T10:00')
+    await wrapper.get('input').setValue('交报告')
+    await wrapper.findComponent({ name: 'Button' }).trigger('click')
+    expect(wrapper.emitted('create')[0]).toEqual(['交报告', null, '2026-09-16T10:00'])
+  })
+
   it('emits no category for the no-category option', async () => {
     const wrapper = mount(TodoForm, { props: { categories } })
     await wrapper.get('input').setValue('看书')

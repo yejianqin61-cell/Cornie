@@ -17,7 +17,7 @@
 | P-7 | 数据导出核心 | `export/exporter.js` | New | Done（自动测试） | 数据库快照（已去密钥）加记忆目录打成 zip |
 | P-8 | 设置页"导出数据" | `export/desktop.js`、`DataSettings.vue`、`main.js` | New | Done（单元测试），**未实机验证** | 点按钮、弹保存对话框、写出 zip |
 
-Routine：8 个提交（含本简报）；新增后端测试 `reminders`、`reminders-desktop`、`diary-auto`、`export`、`export-desktop`，`diary-service` 增 1 例；前端由 250 增至 266 例；新增开发依赖 `yauzl`（只用于测试读 zip）。
+Routine：11 个提交（含本简报与评审后的修复）；新增后端测试 `reminders`、`reminders-desktop`、`diary-auto`、`export`、`export-desktop`，`diary-service` 增 1 例；前端由 250 增至 266 例；新增开发依赖 `yauzl`（只用于测试读 zip）。
 
 ## 2. What it means
 
@@ -25,6 +25,12 @@ Routine：8 个提交（含本简报）；新增后端测试 `reminders`、`remi
 
 - **导出包会泄露模型密钥。** 简报设计是"在数据库副本上删掉密钥行"。测试 5 在整个文件字节里搜密钥串，发现仍搜得到：SQLite 的 `delete` 只把页标记为空闲，明文留在文件里。现在先 `pragma secure_delete = on`，再 `vacuum` 重建，才真正抹掉。存的密钥本来是 `safeStorage` 密文，但这个坑对任何敏感字段都成立。
 - **自动日记会把占位文字当日记写进去。** `generateCornieDiary` 在模型失败或返回空时，会返回一句固定的"今天我在主人身边安静地陪着……"。手动生成时这很友好，但自动生成会给每个缺失日期写入这句话，且因为 `cornieText` 不再为空而永远不会重试，违反计划里"模型不可用时不写入，下次重试"。现增加 `strict` 选项，自动生成传 `strict: true`，失败直接上抛；手动生成行为不变。
+
+### 2.1b 重新评审后补修的三处
+
+- **启动补发的气泡丢失**：提醒原先在创建精灵窗口后立刻启动，第一次检查早于精灵页面订阅 `cornie:reminder`。现在等精灵 `did-finish-load` 后再启动（15 秒兜底）。
+- **Windows 系统通知可能被丢弃**：补上 `app.setAppUserModelId('com.cornie.desktop')`（与 `build.appId` 一致）。仍需实机确认。
+- **待办没有设提醒时间的入口**：待办表单新增可选的"提醒时间"（`datetime-local`）；调度对纯日期的 `dueAt`（模型常这样写）按本地当天 09:00 处理，而不是 UTC 零点。
 
 ### 2.2 对照验收项
 

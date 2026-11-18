@@ -14,19 +14,23 @@ const emit = defineEmits(['create'])
 
 const title = ref('')
 const categoryId = ref('')
+const dueAt = ref('')
 
 watch(
   () => props.resetKey,
   () => {
     title.value = ''
     categoryId.value = ''
+    dueAt.value = ''
   }
 )
 
 function submit() {
   if (!title.value.trim() || props.submitting) return
   const category = props.categories.find((item) => item.id === categoryId.value)
-  if (category) emit('create', title.value.trim(), { id: category.id, name: category.name })
+  const picked = category ? { id: category.id, name: category.name } : null
+  if (dueAt.value) emit('create', title.value.trim(), picked, dueAt.value)
+  else if (picked) emit('create', title.value.trim(), picked)
   else emit('create', title.value.trim())
 }
 </script>
@@ -49,6 +53,14 @@ function submit() {
       <option value="">无类目</option>
       <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
     </select>
+    <input
+      v-model="dueAt"
+      type="datetime-local"
+      class="todo-form-due"
+      title="提醒时间（可选）"
+      data-testid="todo-due-input"
+      :disabled="submitting"
+    />
     <Button variant="neutral" size="sm" :disabled="submitting" @click="submit">
       <Loader2 v-if="submitting" :size="14" class="spin" />
       <Plus v-else :size="14" />
@@ -68,6 +80,7 @@ function submit() {
   flex: 1;
 }
 
+.todo-form-due,
 .todo-form-category {
   border: 2px solid #000;
   border-radius: 0.5rem;

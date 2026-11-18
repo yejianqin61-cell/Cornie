@@ -85,4 +85,14 @@ await withTick(async ({ store, sent, tick }) => {
   assert(sent.length === 2, 'case 7: reminds again for the new time', sent)
 })
 
-console.log('tests/services/reminders.test.mjs: passed 7/7')
+// case 8: a date-only dueAt fires at local 09:00, not at UTC midnight
+await withTick(async ({ store, sent, tick }) => {
+  await tick('2026-09-15T20:00')
+  todo(store, '交报告', '2026-09-16')
+  await tick('2026-09-16T08:59')
+  assert(sent.length === 0, 'case 8: not before local 09:00', sent)
+  await tick('2026-09-16T09:00')
+  assert(sent.length === 1 && sent[0].body === '交报告', 'case 8: fires at local 09:00', sent)
+})
+
+console.log('tests/services/reminders.test.mjs: passed 8/8')

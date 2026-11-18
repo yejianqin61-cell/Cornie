@@ -120,11 +120,15 @@ function showActionError(error, retry = null) {
   retryAction.value = retry
 }
 
-async function onCreate(title, category) {
+async function onCreate(title, category, dueAt) {
   submitting.value = true
   submitError.value = ''
   try {
-    await createTodo({ title, ...(category ? { categoryId: category.id, categoryName: category.name } : {}) })
+    await createTodo({
+      title,
+      ...(category ? { categoryId: category.id, categoryName: category.name } : {}),
+      ...(dueAt ? { dueAt } : {}),
+    })
     formResetKey.value++
     fetchTodos()
   } catch (e) {

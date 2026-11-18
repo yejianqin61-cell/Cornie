@@ -5,6 +5,14 @@ export const MERGE_THRESHOLD = 3
 const TRACKING_KEY = 'reminders.tracking_started_at'
 const MERGED_TITLES_SHOWN = 5
 
+// 纯日期（模型常这样写）按本地时间当天 09:00 处理；`new Date('2026-09-16')` 会按 UTC 零点解析。
+export function parseReminderTime(text) {
+  const value = String(text ?? '').trim()
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (dateOnly) return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 9, 0).getTime()
+  return new Date(value).getTime()
+}
+
 function wasSent(store, key) {
   const stmt = store.db.prepare('select 1 as ok from reminders_sent where key = $key')
   stmt.bind({ $key: key })
@@ -32,7 +40,7 @@ function collectDue(store, nowMs, trackingStart) {
   }
   for (const t of listTodoEntries(store, { status: 'pending' })) {
     if (!t.dueAt) continue
-    const dueMs = new Date(t.dueAt).getTime()
+    const dueMs = parseReminderTime(t.dueAt)
     if (!Number.isFinite(dueMs) || dueMs < trackingStart || nowMs < dueMs) continue
     const key = `todo:${t.id}:${t.dueAt}`
     if (wasSent(store, key)) continue

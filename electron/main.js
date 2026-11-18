@@ -152,6 +152,8 @@ async function startLocalApi() {
 }
 
 app.whenReady().then(async () => {
+  // Windows 通知要求进程的 AppUserModelID 与安装器一致（package.json build.appId），否则会被静默丢弃。
+  if (process.platform === 'win32') app.setAppUserModelId('com.cornie.desktop')
   try {
     await startLocalApi()
   } catch (error) {
@@ -165,7 +167,10 @@ app.whenReady().then(async () => {
   mainWindow = createMainWindow()
   cornieWindow = createCornieWindow()
 
-  reminders = startDesktopReminders({
+  // 精灵页面加载完才开始提醒：启动时的补发在页面订阅 cornie:reminder 之前发出会丢失气泡。
+  const startReminders = () => {
+    if (reminders) return
+    reminders = startDesktopReminders({
     store,
     notify: ({ title, body }) => {
       if (Notification.isSupported()) new Notification({ title, body }).show()
@@ -173,7 +178,11 @@ app.whenReady().then(async () => {
     sendToPet: (payload) => {
       if (cornieWindow && !cornieWindow.isDestroyed()) cornieWindow.webContents.send('cornie:reminder', payload)
     }
-  })
+    })
+  }
+  if (cornieWindow.webContents.isLoading()) cornieWindow.webContents.once('did-finish-load', startReminders)
+  else startReminders()
+  setTimeout(startReminders, 15_000)
 
   const diary = diaryService(store, { baseDir: resolveMemoryBaseDir() })
   let diaryRunning = false
