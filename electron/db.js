@@ -490,7 +490,7 @@ export function saveMessage(store, { id, date, role, content, requestId }) {
 
 export function getMessagesByDate(store, date) {
   const stmt = store.db.prepare(
-    'select id, date, role, content, created_at as createdAt, request_id as requestId from conversations where date = $date order by created_at asc'
+    'select id, date, role, content, created_at as createdAt, request_id as requestId from conversations where date = $date order by created_at asc, rowid asc'
   )
   stmt.bind({ $date: date })
   const rows = []
