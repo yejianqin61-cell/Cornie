@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getMessagesByDate, saveMessage } from '../../db.js'
+import { getMessageByRequestId, getMessagesByDate, saveMessage } from '../../db.js'
 import { categoryDomainRegistry } from '../category/domainRegistry.js'
 import { buildConversationContext } from './contextBuilder.js'
 import { buildConversationPrompt, buildWriteIntentRecoveryPrompt } from './promptBuilder.js'
@@ -147,7 +147,7 @@ export function createConversationOrchestrator(store, { baseDir = process.cwd(),
   const confirm = createConfirmService(store)
 
   return {
-    async runTurn({ date, message, streamFinalReply = false, onFinalDelta = null, signal = null }) {
+    async runTurn({ date, message, requestId, streamFinalReply = false, onFinalDelta = null, signal = null }) {
       const telemetry = createTurnTelemetry({
         source: 'conversation',
         date,
@@ -157,8 +157,32 @@ export function createConversationOrchestrator(store, { baseDir = process.cwd(),
         id: randomUUID(),
         date,
         role: 'user',
-        content: message
+        content: message,
+        requestId
       })
+      const existingCornieMessage = requestId ? getMessageByRequestId(store, requestId, 'cornie') : null
+      if (existingCornieMessage) {
+        if (streamFinalReply && typeof onFinalDelta === 'function') {
+          onFinalDelta(existingCornieMessage.content)
+        }
+        const finalTelemetry = finalizeTurnTelemetry(telemetry, {
+          policyDecision: 'allow',
+          pendingConfirmation: false,
+          toolExecutionUsed: false,
+          finalReply: existingCornieMessage.content
+        })
+        appendTelemetryRecord(finalTelemetry, { date })
+        return {
+          userMessage,
+          cornieMessage: existingCornieMessage,
+          toolExecution: { used: false, results: [] },
+          policyDecision: { decision: 'allow' },
+          pendingConfirmation: null,
+          interimReplies: [],
+          memoryDistillation: null,
+          telemetry: finalTelemetry
+        }
+      }
 
       const history = getMessagesByDate(store, date)
       const context = await buildConversationContext(store, { date, baseDir })
@@ -398,7 +422,8 @@ export function createConversationOrchestrator(store, { baseDir = process.cwd(),
         id: randomUUID(),
         date,
         role: 'cornie',
-        content: finalReply
+        content: finalReply,
+        requestId
       })
 
       if (policyDecision.decision === 'confirm' && requestedToolCalls.length > 0) {

@@ -295,6 +295,15 @@ function migrate(db) {
       db.run(
         `create index if not exists idx_pending_confirmations_status_created_at on pending_confirmations(status, created_at);`
       )
+    },
+    // v8: conversation request deduplication
+    (db) => {
+      db.run(`alter table conversations add column request_id text;`)
+      db.run(`
+        create unique index if not exists idx_conversations_request_id_role
+        on conversations(request_id, role)
+        where request_id is not null;
+      `)
     }
   ]
 
@@ -435,31 +444,70 @@ export function listEntries(store, { month } = {}) {
 
 // ─── conversations ────────────────────────────────────────────
 
-export function saveMessage(store, { id, date, role, content }) {
+function readConversationMessage(row) {
+  return {
+    id: String(row.id),
+    date: String(row.date),
+    role: String(row.role),
+    content: String(row.content),
+    createdAt: Number(row.createdAt),
+    ...(row.requestId == null ? {} : { requestId: String(row.requestId) })
+  }
+}
+
+export function getMessageByRequestId(store, requestId, role) {
+  const stmt = store.db.prepare(`
+    select id, date, role, content, created_at as createdAt, request_id as requestId
+    from conversations
+    where request_id = $request_id and role = $role
+    order by created_at asc, rowid asc
+    limit 1
+  `)
+  stmt.bind({ $request_id: requestId, $role: role })
+  const row = stmt.step() ? stmt.getAsObject() : null
+  stmt.free()
+  return row ? readConversationMessage(row) : null
+}
+
+export function saveMessage(store, { id, date, role, content, requestId }) {
   const now = Date.now()
+  const finalRequestId = String(requestId ?? '').trim() || null
   store.db.run(
-    `insert into conversations(id, date, role, content, created_at) values ($id, $date, $role, $content, $created_at)`,
-    { $id: id, $date: date, $role: role, $content: content, $created_at: now }
+    `
+      insert into conversations(id, date, role, content, request_id, created_at)
+      values ($id, $date, $role, $content, $request_id, $created_at)
+      on conflict(request_id, role) where request_id is not null do nothing
+    `,
+    {
+      $id: id,
+      $date: date,
+      $role: role,
+      $content: content,
+      $request_id: finalRequestId,
+      $created_at: now
+    }
   )
   store.persist()
+  if (finalRequestId) {
+    return getMessageByRequestId(store, finalRequestId, role)
+  }
   return { id, date, role, content, createdAt: now }
 }
 
 export function getMessagesByDate(store, date) {
   const stmt = store.db.prepare(
-    'select id, date, role, content, created_at as createdAt from conversations where date = $date order by created_at asc'
+    `
+      select id, date, role, content, created_at as createdAt, request_id as requestId
+      from conversations
+      where date = $date
+      order by created_at asc, rowid asc
+    `
   )
   stmt.bind({ $date: date })
   const rows = []
   while (stmt.step()) {
     const r = stmt.getAsObject()
-    rows.push({
-      id: String(r.id),
-      date: String(r.date),
-      role: String(r.role),
-      content: String(r.content),
-      createdAt: Number(r.createdAt)
-    })
+    rows.push(readConversationMessage(r))
   }
   stmt.free()
   return rows
